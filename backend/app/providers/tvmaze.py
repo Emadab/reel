@@ -19,6 +19,14 @@ def _stamp(s: str | None) -> datetime | None:
         return None
 
 
+def airstamp(e: dict) -> datetime | None:
+    """Exact when TVmaze knows the time. A streaming drop has no airtime and TVmaze fills in noon UTC; it is out
+    from the start of its day, so it counts from midnight UTC like any other date-only episode."""
+    if (e.get("airtime") == "" or not e.get("airstamp")) and (d := parse_date(e.get("airdate"))):
+        return datetime(d.year, d.month, d.day, tzinfo=UTC)
+    return _stamp(e.get("airstamp"))
+
+
 async def lookup_imdb(imdb_id: str) -> dict | None:
     """{tvmaze_id, status, network} for a show, or None if TVmaze doesn't know it."""
     d = await api.get("/lookup/shows", {"imdb": imdb_id}, ttl=7 * DAY)
@@ -36,10 +44,7 @@ async def episodes(tvmaze_id: str) -> list[EpisodeData]:
         regular = e.get("type", "regular") == "regular" and e.get("number") is not None
         specials += not regular
         season = e["season"] if regular else 0
-        stamp = _stamp(e.get("airstamp"))
-        if stamp is None and (d := parse_date(e.get("airdate"))):
-            stamp = datetime(d.year, d.month, d.day, tzinfo=UTC)
-        out.append(EpisodeData(season=season, number=e["number"] if regular else specials, title=e.get("name"), airstamp_utc=stamp,
+        out.append(EpisodeData(season=season, number=e["number"] if regular else specials, title=e.get("name"), airstamp_utc=airstamp(e),
                                runtime_min=e.get("runtime"), provider_ids={"tvmaze": str(e["id"])}))
     return out
 

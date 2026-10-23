@@ -126,11 +126,13 @@ def test_tmdb_tv_fetch(monkeypatch):
 def test_tvmaze_episodes_specials_and_updates():
     respx.get("https://api.tvmaze.com/shows/82/episodes").mock(return_value=Response(200, json=[
         {"id": 1, "season": 1, "number": 1, "type": "regular", "airstamp": "2011-04-18T01:00:00+00:00", "name": "Winter"},
-        {"id": 2, "season": 1, "number": None, "type": "significant_special", "airstamp": None, "airdate": "2011-05-01"}]))
+        {"id": 2, "season": 1, "number": None, "type": "significant_special", "airstamp": None, "airdate": "2011-05-01"},
+        {"id": 3, "season": 2, "number": 1, "type": "regular", "airdate": "2012-04-01", "airtime": "", "airstamp": "2012-04-01T12:00:00+00:00"}]))
     respx.get("https://api.tvmaze.com/updates/shows").mock(return_value=Response(200, json={"82": 2_000_000_000, "83": 1}))
     eps = run(tvmaze.episodes("82"))
     assert (eps[0].season, eps[0].number, eps[0].airstamp_utc.hour) == (1, 1, 1)
     assert (eps[1].season, eps[1].is_special) == (0, True)
+    assert eps[2].airstamp_utc == datetime(2012, 4, 1, tzinfo=UTC)  # a streaming drop: out from midnight, not noon
     assert run(tvmaze.changed_since(datetime(2030, 1, 1, tzinfo=UTC))) == {"82"}
 
 

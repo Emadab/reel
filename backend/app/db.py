@@ -79,6 +79,19 @@ def migrate() -> None:
                     s.add(run)
             s.add(Setting(key="season_ratings_backfill", value="1"))
             s.commit()
+        # streaming drops were stored at the noon UTC TVmaze fills in, so they reached Up next late: re-read the
+        # cached TVmaze episode lists and move them to the start of their day (once)
+        if s.get(Setting, "streaming_airstamps") is None:
+            from .providers.tvmaze import airstamp
+
+            cached = select(models_media.HttpCache).where(models_media.HttpCache.url.like("%api.tvmaze.com/shows/%/episodes%"))  # type: ignore[attr-defined]
+            stamps = {str(e["id"]): airstamp(e) for row in s.exec(cached) for e in json.loads(row.body) or []}
+            for ep in s.exec(select(models_media.Episode)):
+                if (stamp := stamps.get(ep.provider_ids.get("tvmaze", ""))) and stamp.replace(tzinfo=None) != ep.airstamp_utc:
+                    ep.airstamp_utc = stamp
+                    s.add(ep)
+            s.add(Setting(key="streaming_airstamps", value="1"))
+            s.commit()
 
 
 def reconnect() -> None:
