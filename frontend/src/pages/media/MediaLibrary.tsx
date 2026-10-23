@@ -9,7 +9,7 @@ import { useAmbientGlow } from "../../components/Glow";
 import { IconCheck, IconPlus } from "../../components/Icons";
 import { Poster, posterBg } from "../../components/Poster";
 import { useToast } from "../../components/Toasts";
-import { Button, ButtonLink, PageHeader, PillTab, SectionTitle, cx, usePop, useWindowed } from "../../components/ui";
+import { Button, ButtonLink, ErrorLine, PageHeader, PillTab, SectionTitle, cx, usePop, useWindowed } from "../../components/ui";
 import { usePalette } from "../../features/search/palette";
 import { afterFirstFrame, celebrate, primeCelebrate, strike, whenCalm } from "../../lib/celebrate";
 import { formatFullDate, iso, num, untilLabel } from "../../lib/format";
@@ -360,7 +360,7 @@ export default function MediaLibrary({ kind }: { kind: Kind }) {
           ))}
         </div>
       ) : lib.isError ? (
-        <p className="m-0 font-mono text-[13px] text-wild">{(lib.error as Error).message}</p>
+        <ErrorLine error={lib.error} onSettings onRetry={() => void lib.refetch()} busy={lib.isFetching} />
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-5 py-20 text-center">
           <p className="m-0 font-mono text-[13px] text-ink-3b">

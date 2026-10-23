@@ -27,24 +27,39 @@ def media_url(kind: str, ident: int | str) -> str | None:
     return f"/media/{kind}/{ident}.jpg" if media_file(kind, ident).exists() else None
 
 
-async def download(kind: str, ident: int | str, tmdb_path: str | None) -> Path | None:
-    """Download once; later calls are a file-exists check."""
+def _save(f: Path, content: bytes) -> None:
+    """Write beside the file, then swap it in: a failed or interrupted download never leaves a half image, and a
+    replaced image stays on disk until its successor is complete."""
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f"{f.name}.part")
+    tmp.write_bytes(content)
+    tmp.replace(f)
+
+
+def _failed(host: str, e: httpx.TransportError) -> None:
+    """Only an unreachable host means offline; one slow image must not switch every download off."""
+    if net.connect_failed(e):
+        net.mark_offline(host)
+
+
+async def download(kind: str, ident: int | str, tmdb_path: str | None, replace: bool = False) -> Path | None:
+    """Download once; later calls are a file-exists check. `replace` fetches it again (Refresh), keeping the old
+    file if that fails."""
     if not tmdb_path:
         return None
     f = media_file(kind, ident)
-    if f.exists():
+    if f.exists() and not replace:
         return f
     if net.offline(IMG_HOST):
-        return None
+        return f if f.exists() else None
     try:
         async with _sem:
             r = await img_client.get(f"/{SIZES[kind]}{tmdb_path}")
-    except httpx.TransportError:
-        net.mark_offline(IMG_HOST)
+    except httpx.TransportError as e:
+        _failed(IMG_HOST, e)
         raise
     r.raise_for_status()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_bytes(r.content)
+    _save(f, r.content)
     return f
 
 
@@ -57,12 +72,11 @@ async def cached_tmdb_image(size: str, name: str) -> Path:
         try:
             async with _sem:
                 r = await img_client.get(f"/{size}/{name}")
-        except httpx.TransportError:
-            net.mark_offline(IMG_HOST)
+        except httpx.TransportError as e:
+            _failed(IMG_HOST, e)
             raise
         r.raise_for_status()
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_bytes(r.content)
+        _save(f, r.content)
     return f
 
 
@@ -185,13 +199,12 @@ async def store_image(kind: str, url: str | None) -> str | None:
         try:
             async with _sem:
                 r = await any_client.get(url)
-        except httpx.TransportError:
-            net.mark_offline(host)
+        except httpx.TransportError as e:
+            _failed(host, e)
             return None
         if r.status_code != 200 or not r.headers.get("content-type", "image").startswith("image"):
             return None
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_bytes(r.content)
+        _save(f, r.content)
     return f"/media/{kind}/{name}"
 
 

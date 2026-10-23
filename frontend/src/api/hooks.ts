@@ -18,7 +18,7 @@ export const useMovie = (id: number) =>
     queryFn: () => api.movie(id),
     enabled: id > 0,
     // backdrop/poster still downloading in the background: check back a few times
-    refetchInterval: (q) => (q.state.data?.images_pending && q.state.dataUpdateCount < 8 ? 2500 : false),
+    refetchInterval: (q) => (q.state.data?.images_pending && q.state.dataUpdateCount < 20 ? 1000 : false),
   });
 export const useSearch = (q: string) =>
   useQuery({ queryKey: ["search", q], queryFn: () => api.search(q), enabled: q.trim().length >= 2, placeholderData: keepPreviousData, retry: false });

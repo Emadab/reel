@@ -103,7 +103,7 @@ async def ensure_collection(s: Session, item: Item) -> bool:
         s.commit()
     parts = (item.details["collection"] or {}).get("parts", [])
     if any(not items.find(s, h["source"], h["ext_id"]) for h in parts):
-        jobs.enqueue(f"collection:{item.id}", lambda i=item.id: _cache_collection(i))
+        jobs.enqueue(f"collection:{item.id}", lambda i=item.id: _cache_collection(i), fast=True)
     return jobs.status.get(f"collection:{item.id}", {}).get("state") in ("queued", "running")
 
 

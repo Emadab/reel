@@ -1041,7 +1041,7 @@ export default function MediaDetail({ kind }: { kind: Kind }) {
   const loc = useLocation();
   const nav = useNavigate();
   const toast = useToast();
-  const { data: item, isLoading, error } = useItem(id);
+  const { data: item, isLoading, error, refetch, isFetching } = useItem(id);
   const back = useMemo(() => backTarget(loc.pathname), [loc.pathname]);
   const start = useMediaMut((b: { status: string; again: boolean }) => (b.again ? mediaApi.startRun(id, { status: b.status }) : mediaApi.setStatus(id, b.status)));
   const tickNext = useEpisodeTick(id, () => toast({ text: "Couldn't save that. Try again." }));
@@ -1064,7 +1064,7 @@ export default function MediaDetail({ kind }: { kind: Kind }) {
     return (
       <main className={cx("flex flex-col gap-6 pt-8 pb-[72px]", pagePad)}>
         <div className="flex">{backPill}</div>
-        {error ? <ErrorLine error={error} onSettings /> : item ? <ErrorLine error={new Error("Not found")} /> : <DetailSkeleton />}
+        {error ? <ErrorLine error={error} onSettings onRetry={() => void refetch()} busy={isFetching} /> : item ? <ErrorLine error={new Error("Not found")} /> : <DetailSkeleton />}
       </main>
     );
 

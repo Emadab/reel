@@ -1,5 +1,6 @@
 """Shows, books and games: flags, the transition table, show state derivation (specials, revivals, new
 episodes, sticky states), episode ticks, up next, book progress, game hours, reruns."""
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -359,7 +360,8 @@ def test_show_scores_fetched_in_background(media, monkeypatch):
     from app import omdb
     from tests.conftest import drain
 
-    async def fake_scores(imdb):
+    async def fake_scores(imdb, fresh=False):
+        await asyncio.sleep(0.2)  # a real fetch takes a moment; the fast lane would otherwise finish before the page answers
         return {"imdb": "8.7", "imdb_votes": "2,100,000", "rt": "96%", "metacritic": None}
 
     monkeypatch.setattr(omdb, "scores_for", fake_scores)

@@ -114,7 +114,7 @@ async def upsert(s: Session, d: ItemData, item: Item | None = None) -> Item:
     s.refresh(item)
     if d.kind == "show":
         item_id = item.id
-        jobs.enqueue(f"stills:{item_id}", lambda: _stills_job(item_id))  # type: ignore[arg-type]
+        jobs.enqueue(f"stills:{item_id}", lambda: _stills_job(item_id), fast=True)  # type: ignore[arg-type]
     return item
 
 

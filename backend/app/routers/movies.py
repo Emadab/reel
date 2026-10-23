@@ -34,11 +34,10 @@ def _collection(s: Session, m: Movie) -> dict | None:
 
 
 async def detail(s: Session, m: Movie) -> dict:
-    await omdb.refresh_scores(s, m)
     if tmdb.needs_extra(m):
-        jobs.enqueue(f"extra:{m.tmdb_id}", lambda i=m.tmdb_id: tmdb.extra_job(i))
-    if m.omdb_fetched_at is None and m.imdb_id:
-        jobs.enqueue(f"scores:{m.tmdb_id}", lambda i=m.tmdb_id: omdb.fill_scores([i]))
+        jobs.enqueue(f"extra:{m.tmdb_id}", lambda i=m.tmdb_id: tmdb.extra_job(i), fast=True)
+    if m.imdb_id and omdb.stale(m):
+        jobs.enqueue(f"scores:{m.tmdb_id}", lambda i=m.tmdb_id: omdb.fill_scores([i]), fast=True)
     st = watch_stats(s, [m.tmdb_id]).get(m.tmdb_id)
     card = film_card(m, st, s.get(WatchlistItem, m.tmdb_id) is not None)
     o = m.omdb or {}
@@ -69,7 +68,7 @@ async def detail(s: Session, m: Movie) -> dict:
         "neighbors": service.neighbors(s, m),
         "fetched_at": tmdb.utc(m.fetched_at).isoformat(),
         # the page polls until images, scores and the extra details have landed
-        "images_pending": tmdb.images_pending(m) or (m.omdb_fetched_at is None and bool(m.imdb_id)) or tmdb.needs_extra(m),
+        "images_pending": tmdb.images_pending(m) or (bool(m.imdb_id) and omdb.stale(m)) or tmdb.needs_extra(m),
     }
 
 
@@ -83,7 +82,8 @@ async def get_movie(tmdb_id: int, s: Session = Depends(get_session)):
 @router.post("/movies/{tmdb_id}/refresh")
 async def refresh(tmdb_id: int, s: Session = Depends(get_session)):
     m = await tmdb.get_movie(s, tmdb_id, force=True)
-    await omdb.refresh_scores(s, m, force=True)
+    await omdb.fill_scores([m.tmdb_id], force=True)  # OMDb, or IMDb's dataset + Wikidata without a key
+    s.refresh(m)
     service.after_fetch([m.tmdb_id], force=True)
     return await detail(s, m)
 

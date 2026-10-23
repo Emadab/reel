@@ -73,13 +73,13 @@ def scores_pending(s: Session, item: Item) -> bool:
     stale = not at or now().timestamp() - datetime.fromisoformat(at).timestamp() > SCORES_STALE
     old = "imdb" in (sc := item.details.get("scores") or {}) and "imdb_votes" not in sc  # fetched before votes were kept
     if (imdb := imdb_id(s, item)) and (stale or old):
-        jobs.enqueue(f"scores:item:{item.id}", lambda i=item.id, x=imdb: fill_scores(i, x))
+        jobs.enqueue(f"scores:item:{item.id}", lambda i=item.id, x=imdb: fill_scores(i, x), fast=True)
     return jobs.status.get(f"scores:item:{item.id}", {}).get("state") in ("queued", "running")
 
 
-async def fill_scores(item_id: int, imdb: str) -> None:
+async def fill_scores(item_id: int, imdb: str, fresh: bool = False) -> None:
     try:
-        found = await omdb.scores_for(imdb)
+        found = await omdb.scores_for(imdb, fresh)
     except (httpx.HTTPError, OSError, ValueError, KeyError):
         return  # offline: try again next time the page opens
     with Session(db.engine) as s:

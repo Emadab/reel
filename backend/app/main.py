@@ -37,7 +37,7 @@ async def lifespan(_: FastAPI):
     ticker = scheduler.start()  # announcements and show re-derivation; idle while their flags are off
     yield
     ticker.cancel()
-    worker.cancel()
+    jobs.stop(worker)
 
 
 app = FastAPI(title="Reel", lifespan=lifespan)

@@ -326,7 +326,7 @@ export default function FilmDetail() {
   const loc = useLocation();
   const nav = useNavigate();
   const [sp] = useSearchParams();
-  const { data: film, isLoading, error } = useMovie(id);
+  const { data: film, isLoading, error, refetch, isFetching } = useMovie(id);
   const { openPalette } = usePalette();
   const [trailer, setTrailer] = useState(false);
   const [allCast, setAllCast] = useState(false);
@@ -352,7 +352,7 @@ export default function FilmDetail() {
     return (
       <main className="flex flex-col gap-6 pt-8 px-12 pb-[72px] max-[1023px]:px-6 max-[639px]:px-4">
         <div className="flex">{backPill}</div>
-        {error ? <ErrorLine error={error} onSettings /> : <DetailSkeleton />}
+        {error ? <ErrorLine error={error} onSettings onRetry={() => void refetch()} busy={isFetching} /> : <DetailSkeleton />}
       </main>
     );
 

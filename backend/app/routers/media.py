@@ -206,9 +206,9 @@ async def refresh(item_id: int, s: Session = Depends(get_session)):
     item = _item(s, item_id)
     item = await items.refresh(s, item)
     if item.kind == "show":
-        item.details = {k: v for k, v in item.details.items() if k != "scores_at"}  # fetch the scores again too
-        s.add(item)
-        s.commit()
+        if imdb := shows.imdb_id(s, item):  # IMDb / RT / Metacritic again too, before answering
+            await shows.fill_scores(item.id, imdb, fresh=True)  # type: ignore[arg-type]
+            s.refresh(item)
         await shows.ensure_collection(s, item)
     if item.kind == "show" and (run := items.current_run(s, item.id)):  # type: ignore[arg-type]
         shows.derive(s, item, run)

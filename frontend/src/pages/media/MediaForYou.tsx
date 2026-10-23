@@ -152,7 +152,7 @@ function RecCard({ r, kind }: { r: MediaRec; kind: Kind }) {
 export default function MediaForYou({ kind }: { kind: Kind }) {
   const [sp, setSp] = useSearchParams();
   const filter = (sp.get("filter") as Filter) || "all";
-  const { data, error, isLoading } = useMediaRecs(kind, filter === "wild");
+  const { data, error, isLoading, refetch, isFetching } = useMediaRecs(kind, filter === "wild");
   const recompute = useMediaMut(() => mediaApi.recompute(kind));
   const [top, ...rest] = data?.items ?? [];
   useAmbientGlow(top?.palette[0] ?? null);
@@ -174,7 +174,7 @@ export default function MediaForYou({ kind }: { kind: Kind }) {
         />
         <Button onClick={() => recompute.mutate(undefined)} disabled={recompute.isPending || data?.computing} title="Re-rank with your latest ratings and reactions">Refresh suggestions</Button>
       </PageHeader>
-      {error && <ErrorLine error={error} />}
+      {error && <ErrorLine error={error} onRetry={() => void refetch()} busy={isFetching} />}
       {isLoading ? (
         <div className="skeleton h-[420px] rounded-[26px]" />
       ) : data && !data.items.length && !data.computing ? (

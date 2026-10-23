@@ -188,18 +188,16 @@ def parse_details(d: dict) -> dict:
     )
 
 
-async def ensure_images(m: Movie, level: str = "full") -> bool:
+async def ensure_images(m: Movie, level: str = "full", replace: bool = False) -> bool:
     """Download whatever is missing for this level ("full": poster, thumb, backdrop; "wall": no backdrop;
-    "light": thumb only),
+    "light": thumb only), or all of it again with `replace` (old files stay if a download fails),
     then compute the palette. Returns True if the row changed. Missing images are not fatal."""
     kinds = {"full": ("poster", "poster_sm", "backdrop"), "wall": ("poster", "poster_sm"), "light": ("poster_sm",)}.get(level, ())
     paths = {"poster": m.poster_path, "poster_sm": m.poster_path, "backdrop": m.backdrop_path}
-    try:
-        await asyncio.gather(*(media.download(k, m.tmdb_id, paths[k]) for k in kinds))
-    except httpx.HTTPError:
-        pass
+    # every download finishes or fails on its own: one failure neither cancels nor orphans the others
+    await asyncio.gather(*(media.download(k, m.tmdb_id, paths[k], replace) for k in kinds), return_exceptions=True)
     small = media.media_file("poster_sm", m.tmdb_id)
-    if small.exists() and not m.palette:
+    if small.exists() and (replace or not m.palette):
         m.palette, m.dominant = await asyncio.to_thread(media.extract_palette, small)
         return True
     return False
@@ -216,6 +214,7 @@ async def get_movie(s: Session, tmdb_id: int, force: bool = False, images: str =
     """The cached movie; fetched from TMDB when missing, older than 30 days, or forced.
     A stale copy is returned as-is when TMDB is unreachable."""
     m = s.get(Movie, tmdb_id)
+    renew = False
     if not (m and not force and is_fresh(m)):
         try:
             d = await get(f"/movie/{tmdb_id}", append_to_response=DETAILS)
@@ -226,10 +225,7 @@ async def get_movie(s: Session, tmdb_id: int, force: bool = False, images: str =
         if d is not None:
             fields = parse_details(d)
             if m:
-                if force or fields["poster_path"] != m.poster_path:
-                    m.palette, m.dominant = [], None
-                    for kind in ("poster", "poster_sm", "backdrop"):
-                        media.media_file(kind, tmdb_id).unlink(missing_ok=True)
+                renew = force or fields["poster_path"] != m.poster_path or fields["backdrop_path"] != m.backdrop_path
                 m.sqlmodel_update(fields)
             else:
                 m = Movie(tmdb_id=tmdb_id, **fields)
@@ -237,10 +233,12 @@ async def get_movie(s: Session, tmdb_id: int, force: bool = False, images: str =
             await add_collection_parts(m)
             s.add(m)
     assert m is not None
-    if not m.palette:
-        await ensure_images(m, images)  # a new film needs its poster and palette now (fails fast offline)
-    elif images != "none" and images_pending(m, images):
-        jobs.enqueue(f"images:{tmdb_id}:{images}", lambda: _images_job(tmdb_id, images))  # never blocks the request
+    if renew:  # images replaced in place: the old ones stay until the new ones are complete
+        await ensure_images(m, "full", replace=True)  # rare (Refresh, or TMDB changed the art): every size, so none is left stale
+    elif not m.palette:  # a new film needs its poster and palette now (fails fast offline); the backdrop can follow
+        await ensure_images(m, "wall" if images == "full" else images)
+    if images != "none" and images_pending(m, images):
+        jobs.enqueue(f"images:{tmdb_id}:{images}", lambda: _images_job(tmdb_id, images), fast=True)  # never blocks the request
     s.add(m)
     s.commit()
     s.refresh(m)
@@ -270,12 +268,15 @@ async def ensure_movies(s: Session, ids: list[int], images: str = "light") -> di
     for i in set(ids) - set(todo):
         out[i] = s.get(Movie, i)  # type: ignore[assignment]
     fetched = await asyncio.gather(*(_details(i) for i in todo))
+    renew: set[int] = set()
     for tmdb_id, d in zip(todo, fetched):
         if d is None:
             continue
         fields = parse_details(d)
         m = s.get(Movie, tmdb_id)
         if m:
+            if (fields["poster_path"], fields["backdrop_path"]) != (m.poster_path, m.backdrop_path):
+                renew.add(tmdb_id)  # TMDB changed the art: replace the cached files too
             m.sqlmodel_update(fields)
         else:
             m = Movie(tmdb_id=tmdb_id, **fields)
@@ -283,8 +284,11 @@ async def ensure_movies(s: Session, ids: list[int], images: str = "light") -> di
         s.add(m)
         out[tmdb_id] = m
     s.commit()
+    if renew:
+        await asyncio.gather(*(ensure_images(out[i], "full", replace=True) for i in renew))
     if images != "none":
-        await asyncio.gather(*(ensure_images(m, images) for m in out.values()))
+        await asyncio.gather(*(ensure_images(m, images) for i, m in out.items() if i not in renew))
+    if renew or images != "none":  # palettes
         for m in out.values():
             s.add(m)
         s.commit()

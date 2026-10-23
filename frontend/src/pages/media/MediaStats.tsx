@@ -76,7 +76,7 @@ export default function MediaStats({ kind }: { kind: Kind }) {
   const range = sp.get("range") ?? "all";
   const view = sp.get("view") === "all" ? "all" : "one";
   const { data: settings } = useSettings();
-  const { data: s, error } = useMediaStats(kind, range);
+  const { data: s, error, refetch, isFetching } = useMediaStats(kind, range);
   const all = useAllStats(range, view === "all");
   const multi = Object.entries(settings?.flags ?? {}).filter(([f, on]) => on && f.startsWith("media.")).length >= 1;
   const set = (k: string, v: string | null) => {
@@ -97,9 +97,9 @@ export default function MediaStats({ kind }: { kind: Kind }) {
         <Segmented label="Range" value={range === "all" ? "all" : String(year)} onChange={(v) => set("range", v === "all" ? null : v)}
           options={[{ id: "all", label: "All time" }, { id: String(year), label: String(year) }]} className="[&>button]:px-4" />
       </PageHeader>
-      {error && <ErrorLine error={error} />}
+      {error && <ErrorLine error={error} onRetry={() => void refetch()} busy={isFetching} />}
       {view === "all" ? (
-        all.data ? <AllMedia data={all.data} /> : all.error ? <ErrorLine error={all.error} /> : <div className="skeleton h-[200px] rounded-[22px]" />
+        all.data ? <AllMedia data={all.data} /> : all.error ? <ErrorLine error={all.error} onRetry={() => void all.refetch()} busy={all.isFetching} /> : <div className="skeleton h-[200px] rounded-[22px]" />
       ) : (
         s && (
           <>

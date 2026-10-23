@@ -183,3 +183,24 @@ def test_breaker_is_per_host():
         assert net.offline("api.themoviedb.org")
     finally:
         net.mark_online()
+
+
+def test_refresh_keeps_images_when_downloads_fail(client, monkeypatch):
+    import httpx
+
+    from app import net
+
+    client.get("/api/movies/335984")
+    drain(client)
+    files = [media.media_file(k, 335984) for k in ("poster", "poster_sm", "backdrop")]
+    assert all(f.exists() for f in files)
+
+    async def slow(*a, **kw):
+        raise httpx.ReadTimeout("slow image")
+
+    monkeypatch.setattr(media.img_client, "get", slow)
+    d = client.post("/api/movies/335984/refresh").json()
+    drain(client)
+    assert all(f.exists() for f in files)  # the old images stay until new ones arrive
+    assert d["poster"] and d["backdrop"]
+    assert not net.offline(media.IMG_HOST)  # one slow image doesn't switch every download off

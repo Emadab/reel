@@ -211,7 +211,8 @@ export function DetailSkeleton() {
   );
 }
 
-export function ErrorLine({ error, onSettings }: { error: unknown; onSettings?: boolean }) {
+/** `onRetry` adds a Try again button (`busy` while that retry is in flight). */
+export function ErrorLine({ error, onSettings, onRetry, busy }: { error: unknown; onSettings?: boolean; onRetry?: () => void; busy?: boolean }) {
   const msg = error instanceof Error ? error.message : "Something went wrong";
   return (
     <p className="m-0 font-mono text-[13px] text-wild">
@@ -221,6 +222,11 @@ export function ErrorLine({ error, onSettings }: { error: unknown; onSettings?: 
           {" "}
           <Link to="/settings" className="text-wild underline">Open settings</Link>
         </>
+      )}
+      {onRetry && (
+        <Button onClick={onRetry} disabled={busy} className="ml-3 align-middle">
+          {busy ? "Trying again…" : "Try again"}
+        </Button>
       )}
     </p>
   );
