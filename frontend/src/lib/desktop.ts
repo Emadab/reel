@@ -1,6 +1,6 @@
 // Inside the desktop window (pywebview injects `window.pywebview`), switch off browser behaviour
 // that has no place in an app: the Back/Refresh/Inspect context menu, F5/Ctrl+R reload, print, save page,
-// and a middle click opening a link in a new window (it starts autoscroll instead, as in a native Windows app).
+// and a middle or Ctrl/Shift click opening a link in a new window (it starts autoscroll instead, as in a native Windows app).
 import { scroller } from "./scroll";
 
 type PyWindow = Window & { pywebview?: unknown };
@@ -71,6 +71,14 @@ function autoscroll() {
   window.addEventListener("blur", stop);
   // a middle click on a link would open it in a new window
   window.addEventListener("auxclick", (e) => e.button === 1 && e.preventDefault(), true);
+  // Ctrl/Shift+click (or Enter) on a link would open a new window too: open it in place, like a plain click
+  window.addEventListener("click", (e) => {
+    const a = (e.target as Element).closest?.("a[href]");
+    if (!a || !(e.ctrlKey || e.shiftKey || e.metaKey)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (a as HTMLElement).click(); // a fresh click without the modifiers, which the router handles
+  }, true);
 }
 
 function enable() {
