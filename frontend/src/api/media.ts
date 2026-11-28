@@ -50,6 +50,7 @@ export type RunOut = {
   started_on: string | null; finished_on: string | null; date_precision: RunPrecision;
   progress: Progress; goal: Goal | null; variant: Record<string, string>; rating: number | null; review: string | null;
   season_ratings: Record<string, number>;
+  show_rating: number | null; // shows: the whole show scored over its seasons' average
 };
 export type Goal = "main" | "main_extras" | "completionist";
 

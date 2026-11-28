@@ -194,10 +194,16 @@ def test_season_ratings_per_time_through(media):
     assert d["seasons"][1]["rating"] is None
     d = media.patch(f"/api/media/items/{item_id}/seasons/1", json={"rating": 6}).json()
     assert [r["season_ratings"] for r in d["runs"]] == [{"1": 8.5}, {"1": 6}]
-    # the show's score is the average of its seasons, and can't be set over them
+    # the show's score is the average of its seasons, unless the whole show is scored, which holds over season changes
     d = media.patch(f"/api/media/items/{item_id}/seasons/2", json={"rating": 7.5}).json()
     assert d["runs"][1]["rating"] == 6.8 and d["my_rating"] == 6.8
-    assert media.patch(f"/api/media/runs/{d['runs'][1]['id']}", json={"rating": 9}).status_code == 422
+    run_id = d["runs"][1]["id"]
+    d = media.patch(f"/api/media/runs/{run_id}", json={"rating": 9}).json()
+    assert d["runs"][1]["rating"] == 9 and d["runs"][1]["show_rating"] == 9 and d["my_rating"] == 9
+    d = media.patch(f"/api/media/items/{item_id}/seasons/2", json={"rating": 5}).json()
+    assert d["runs"][1]["rating"] == 9 and d["runs"][1]["season_ratings"] == {"1": 6, "2": 5}
+    d = media.patch(f"/api/media/runs/{run_id}", json={"clear_rating": True}).json()
+    assert d["runs"][1]["rating"] == 5.5 and d["runs"][1]["show_rating"] is None
     media.patch(f"/api/media/items/{item_id}/seasons/2", json={"rating": None})
     d = media.patch(f"/api/media/items/{item_id}/seasons/1", json={"rating": None}).json()
     assert d["runs"][1]["season_ratings"] == {} and d["runs"][1]["rating"] is None

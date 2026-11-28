@@ -739,10 +739,16 @@ function YourRun({ item, run, glow, pick }: { item: ItemDetail; run: RunOut; glo
   const rateSeason = useMediaMut((b: { season: number; rating: number | null }) => mediaApi.rateSeason(item.id, b.season, b.rating));
   const season = item.kind === "show" ? seasonsOf(item, pick).shown : undefined;
   const seasonName = season && (season.name ?? `Season ${season.number}`);
-  const rated = season && season.number > 0 ? season : undefined; // the rating box rates the highlighted season
+  // the rating box rates the highlighted season, or the whole show when you choose to
+  const [whole, setWhole] = useState(false);
+  const pickable = season && season.number > 0 ? season : undefined;
+  const rated = whole ? undefined : pickable;
   const mine = rated ? (rateSeason.isPending ? rateSeason.variables.rating : rated.rating) : run.rating;
   const [dating, setDating] = useState(false);
-  const bySeason = Object.keys(run.season_ratings).length;
+  const scores = Object.values(run.season_ratings);
+  const bySeason = scores.length;
+  const average = bySeason ? Math.round((scores.reduce((a, b) => a + b, 0) / bySeason) * 10) / 10 : null;
+  const scoredWhole = !bySeason || run.show_rating != null; // the whole-show box holds your own score, not the average
   const f = fraction(item.kind, run.progress);
   const text = progressText(item.kind, run.progress);
   const dates = run.date_precision === "unknown" ? (run.started_on || run.finished_on ? "date unknown" : "")
@@ -773,18 +779,25 @@ function YourRun({ item, run, glow, pick }: { item: ItemDetail; run: RunOut; glo
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3 -my-3">
           <Eyebrow className="text-[10.5px]" style={{ color: glow }}>
-            {season && season.number > 0 ? `Your rating · ${seasonName}` : "Your rating"}
+            {rated ? `Your rating · ${seasonName}` : pickable ? "Your rating · Whole show" : "Your rating"}
             {mine != null && ` · ★ ${mine.toFixed(1)}`}
           </Eyebrow>
-          {mine != null && !(bySeason && !rated) && (
-            <button
-              type="button" onPointerDown={primeCelebrate}
-              onClick={() => (chime(null), rated ? rateSeason.mutate({ season: rated.number, rating: null }) : rate.mutate(null))}
-              className="h-11 px-0 bg-transparent border-0 text-[13px] text-ink-3 hover:text-ink-hi underline cursor-pointer"
-            >
-              Clear
-            </button>
-          )}
+          <span className="flex items-center gap-4 shrink-0">
+            {pickable && (
+              <button type="button" onClick={() => setWhole(!whole)} className="h-11 px-0 bg-transparent border-0 text-[13px] text-ink-3 hover:text-ink-hi underline cursor-pointer whitespace-nowrap">
+                {whole ? `Rate ${seasonName}` : "Rate whole show"}
+              </button>
+            )}
+            {mine != null && (rated || scoredWhole) && (
+              <button
+                type="button" onPointerDown={primeCelebrate}
+                onClick={() => (chime(null), rated ? rateSeason.mutate({ season: rated.number, rating: null }) : rate.mutate(null))}
+                className="h-11 px-0 bg-transparent border-0 text-[13px] text-ink-3 hover:text-ink-hi underline cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </span>
         </div>
         {rated ? (
           <RatingInput
@@ -792,13 +805,15 @@ function YourRun({ item, run, glow, pick }: { item: ItemDetail; run: RunOut; glo
             onChange={(v) => rateSeason.mutate({ season: rated.number, rating: v })}
             hideLabel label={`Rate ${seasonName}`}
           />
-        ) : bySeason ? (
-          <span className="flex items-baseline gap-3">
-            <span className="font-mono text-[14px]" style={{ color: glow }}>★ {rating(run.rating!)}</span>
-            <span className="font-mono text-[12px] text-ink-3">average of {bySeason} season{bySeason > 1 ? "s" : ""}</span>
-          </span>
         ) : (
-          <RatingInput value={run.rating} onChange={(v) => rate.mutate(v)} hideLabel label={`Rate ${item.title}`} />
+          <>
+            <RatingInput value={scoredWhole ? run.rating : null} onChange={(v) => rate.mutate(v)} hideLabel label={`Rate ${item.title}`} />
+            {average != null && (
+              <span className="font-mono text-[12px] text-ink-3">
+                {run.show_rating != null ? `seasons average ★ ${rating(average)}` : `average of ${bySeason} season${bySeason > 1 ? "s" : ""}`}
+              </span>
+            )}
+          </>
         )}
       </div>
     </section>

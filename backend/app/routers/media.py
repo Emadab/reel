@@ -262,7 +262,7 @@ def _run_out(r: Run) -> dict:
             "started_on": r.started_on.isoformat() if r.started_on else None,
             "finished_on": r.finished_on.isoformat() if r.finished_on else None, "date_precision": r.date_precision,
             "progress": r.progress, "goal": r.goal, "variant": r.variant, "rating": r.rating, "review": r.review,
-            "season_ratings": r.season_ratings or {}}
+            "season_ratings": r.season_ratings or {}, "show_rating": r.show_rating}
 
 
 def _suggest(s: Session, run: Run | None) -> str | None:
@@ -366,9 +366,11 @@ def patch_run(run_id: int, body: RunPatch, s: Session = Depends(get_session)):
     run.started_on = normalize(run.started_on, run.date_precision) if run.started_on else None
     run.finished_on = normalize(run.finished_on, run.date_precision) if run.finished_on else None
     if body.rating is not None or body.clear_rating:
-        if run.season_ratings:
-            raise HTTPException(422, "A show rated by season is scored by their average")
-        run.rating = None if body.clear_rating else body.rating
+        if item.kind == "show":  # a whole-show score; cleared, the show falls back to its seasons' average
+            run.show_rating = None if body.clear_rating else body.rating
+            run.rating = run.show_rating or _season_average(run)
+        else:
+            run.rating = None if body.clear_rating else body.rating
         s.add(Event(item_id=item.id, run_id=run.id, kind="rating", payload={"rating": run.rating}))  # type: ignore[arg-type]
     run.updated_at = datetime.now(UTC)
     s.add(run)
@@ -456,6 +458,11 @@ def tick(item_id: int, body: EpisodesIn, s: Session = Depends(get_session)):
     return _detail(s, item)
 
 
+def _season_average(run: Run) -> float | None:
+    scores = list((run.season_ratings or {}).values())
+    return round(sum(scores) / len(scores), 1) if scores else None
+
+
 class SeasonRatingIn(BaseModel):
     rating: float | None = Field(default=None, gt=0, le=10)  # None clears it
 
@@ -471,8 +478,7 @@ def rate_season(item_id: int, number: int, body: SeasonRatingIn, s: Session = De
         raise HTTPException(422, "Start watching the show first")
     rated = {k: v for k, v in (run.season_ratings or {}).items() if k != str(number)}
     run.season_ratings = rated | ({str(number): body.rating} if body.rating is not None else {})  # a new dict, so it saves
-    scores = list(run.season_ratings.values())
-    run.rating = round(sum(scores) / len(scores), 1) if scores else None  # the show's score is its seasons' average
+    run.rating = run.show_rating or _season_average(run)  # the show's score is its seasons' average unless scored whole
     run.updated_at = datetime.now(UTC)
     s.add(Event(item_id=item.id, run_id=run.id, kind="rating", payload={"season": number, "rating": body.rating}))  # type: ignore[arg-type]
     s.add(run)
