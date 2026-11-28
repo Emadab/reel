@@ -239,8 +239,8 @@ export function useIntro(key: string, ready: boolean) {
   const [on, setOn] = useState(() => !introPlayed.has(key));
   useEffect(() => {
     if (!on || !ready) return;
-    introPlayed.add(key);
-    const t = setTimeout(() => setOn(false), 1000);
+    // counted as played once it has run its course: leaving mid-way (a quick mode switch) plays it again next time
+    const t = setTimeout(() => (introPlayed.add(key), setOn(false)), 1000);
     return () => clearTimeout(t);
   }, [key, on, ready]);
   return on && ready;

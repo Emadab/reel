@@ -1,8 +1,8 @@
 import { motion } from "framer-motion";
 import { useEffect, useRef, type ComponentType } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useSettings } from "../api/hooks";
-import { MODE_ORDER, MODES, switchPath, useMode, type Mode } from "../lib/mode";
+import { MODE_ORDER, MODES, modeOf, switchPath, useMode, type Mode } from "../lib/mode";
 import { IconBook, IconFilm, IconGame, IconTV } from "./Icons";
 import { cx } from "./ui";
 
@@ -13,6 +13,8 @@ export function useModes(): Mode[] {
   const { data } = useSettings();
   return MODE_ORDER.filter((m) => data?.flags?.[MODES[m].flag]);
 }
+
+let fadeTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The accent follows the mode; a mode switch cross-fades it (see --color-accent's @property in app.css). */
 export function useModeAccent() {
@@ -25,7 +27,8 @@ export function useModeAccent() {
     const root = document.documentElement;
     if (prev.current !== mode) {
       root.dataset.modeFade = "";
-      setTimeout(() => delete root.dataset.modeFade, 700);
+      clearTimeout(fadeTimer); // a quick second switch keeps fading instead of the first one's timer cutting it off
+      fadeTimer = setTimeout(() => delete root.dataset.modeFade, 700);
     }
     prev.current = mode;
     root.dataset.mode = mode;
@@ -41,8 +44,12 @@ export function ModeSwitcher() {
   const modes = useModes();
   const mode = useMode();
   const nav = useNavigate();
-  const loc = useLocation();
-  const go = (m: Mode) => m !== mode && nav(switchPath(loc.pathname, m));
+  // the URL, not the rendered page: on quick switches the last page may not have rendered yet, and going by it would
+  // drop a switch back to the mode it still shows
+  const go = (m: Mode) => {
+    const here = window.location.pathname;
+    if (m !== modeOf(here)) nav(switchPath(here, m));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -50,12 +57,12 @@ export function ModeSwitcher() {
       const m = modes[Number(e.key) - 1];
       if (m && /^[1-4]$/.test(e.key)) {
         e.preventDefault();
-        if (m !== mode) nav(switchPath(loc.pathname, m));
+        go(m);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [modes, mode, nav, loc.pathname]);
+  });
 
   if (modes.length < 2) return null;
   return (
