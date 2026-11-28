@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useRef, type ComponentType } from "react";
-import { NavLink, useLocation, useOutlet } from "react-router";
+import { useEffect, useLayoutEffect, useRef, type ComponentType } from "react";
+import { NavLink, useLocation, useNavigationType, useOutlet } from "react-router";
 import { CommandPalette, EditWatchDialog } from "../features/search/CommandPalette";
 import { usePalette } from "../features/search/palette";
 import { trackPath } from "../lib/history";
+import { onLocation } from "../lib/scroll";
 import { MODES, useMode, type Mode } from "../lib/mode";
 import { AmbientGlow } from "./Glow";
 import { useSettings } from "../api/hooks";
@@ -166,10 +167,8 @@ export function Shell() {
   const navigated = useRef(false);
   if (key !== firstKey.current) navigated.current = true;
   useEffect(() => trackPath(loc.pathname), [loc.pathname]);
-  useEffect(() => {
-    window.scrollTo(0, 0); // a block body: scrollTo() returns a Promise in newer Chromium
-    document.body.scrollTo(0, 0); // the desktop window scrolls the body (under the title bar)
-  }, [loc.pathname]);
+  const navType = useNavigationType();
+  useLayoutEffect(() => onLocation(loc.key, loc.pathname, navType === "POP"), [loc.key, loc.pathname, navType]);
 
   // ?log=:tmdbId opens the palette with the log form for that film
   useEffect(() => {

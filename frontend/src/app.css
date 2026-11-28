@@ -13,6 +13,8 @@
   /* cursors: a hand on anything clickable (Tailwind v4 resets buttons to the arrow), not-allowed when disabled */
   :is(button, [role="button"], [role="tab"], [role="radio"], [role="menuitem"], summary, select, label[for], input[type="checkbox"], input[type="radio"]):not(:disabled) { cursor: pointer; }
   :is(button, input, select, textarea):disabled { cursor: not-allowed; }
+  /* middle-button autoscroll (lib/desktop.ts) */
+  [data-autoscroll], [data-autoscroll] * { cursor: all-scroll !important; }
   /* the desktop window draws its own title bar (TitleBar), floating over the page; the body scrolls beneath it */
   :root { --tb: 0px; }
   [data-desktop] { --tb: 40px; height: 100%; overflow: hidden; }
