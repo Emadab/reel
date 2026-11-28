@@ -83,6 +83,7 @@ def test_sticky_and_muted_shows_get_no_alerts(media):  # noqa: F811
 
 def test_show_updates_refreshes_followed_and_diffs(media, monkeypatch):  # noqa: F811
     item_id = add_show(media)
+    media.put("/api/settings", json={"flags": {"announcements": True}})
     SHOW["status"] = "canceled"
 
     async def changed(since):
@@ -93,6 +94,18 @@ def test_show_updates_refreshes_followed_and_diffs(media, monkeypatch):  # noqa:
         assert run(announce.show_updates(s)) == 1  # first run refreshes everything: canceled
         assert run(announce.show_updates(s)) == 0  # feed says nothing changed, item is fresh
         assert notes(s)[0].dedupe_key == f"show:{item_id}:canceled"
+
+
+def test_show_updates_keeps_episodes_current_without_announcements(media, monkeypatch):  # noqa: F811
+    """New episodes and status reach every show in the library, dropped ones too, with announcements off."""
+    item_id = add_show(media)
+    media.post(f"/api/media/items/{item_id}/status", json={"status": "watching"})
+    media.post(f"/api/media/items/{item_id}/status", json={"status": "dropped"})
+    SHOW["status"] = "canceled"
+    with Session(db.engine) as s:
+        assert run(announce.show_updates(s)) == 0
+        assert s.get(Item, item_id).status == "canceled"  # type: ignore[union-attr]
+        assert notes(s) == []
 
 
 def test_quiet_hours_hold_then_digest(media, monkeypatch):  # noqa: F811

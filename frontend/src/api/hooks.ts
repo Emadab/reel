@@ -38,7 +38,9 @@ export const useTasteMap = () => useQuery({ queryKey: ["tastemap"], queryFn: api
 export const useExplain = (id: number | null) =>
   useQuery({ queryKey: ["explain", id], queryFn: () => api.explain(id!), enabled: id != null, placeholderData: keepPreviousData });
 export const useOnboarding = (enabled: boolean) => useQuery({ queryKey: ["onboarding"], queryFn: api.onboarding, enabled, staleTime: Infinity });
-export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: api.settings, staleTime: Infinity });
+// every page waits on this (MediaGate renders nothing until it lands), so a backend that was busy or still starting
+// must not leave a blank page: keep retrying every second instead of giving up after one retry
+export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: api.settings, staleTime: Infinity, retry: true, retryDelay: 1000 });
 
 /** Logging, editing or deleting anything can change every view, so mutations refresh all queries. */
 function useMut<A, R>(fn: (a: A) => Promise<R>) {

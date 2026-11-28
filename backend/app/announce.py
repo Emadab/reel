@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlmodel import Session, col, select
 
 from . import items, notify, shows, tmdb
+from .flags import enabled
 from .models import Movie, WatchlistItem
 from .models_media import Episode, ExternalId, Follow, Item, LibraryEntry, Notification, SyncState
 from .providers import hardcover, openlibrary, rawg, tvmaze
@@ -44,6 +45,12 @@ def followed(s: Session, kind: str) -> list[tuple[Item, LibraryEntry]]:
     return out
 
 
+def in_library(s: Session, kind: str) -> list[Item]:
+    """Everything in your library except 'not interested': kept up to date whether or not you get news about it."""
+    return list(s.exec(select(Item).join(LibraryEntry, col(LibraryEntry.item_id) == col(Item.id))
+                       .where(Item.kind == kind, col(LibraryEntry.shelf).is_distinct_from("not_interested"))))
+
+
 def _path(item: Item) -> str:
     return f"/{item.kind}s/{item.id}"
 
@@ -78,7 +85,8 @@ def diff_show(s: Session, item: Item, before: dict, after: dict) -> int:
 
 
 async def show_updates(s: Session) -> int:
-    """TVmaze's update feed since the last run, then refetch the followed shows that changed and diff them."""
+    """TVmaze's update feed since the last run, then refetch the library's shows that changed, so new episodes and
+    status land without announcements on; only followed shows are diffed into notifications, and only with them on."""
     st = state(s, "tvmaze", "show_updates")
     last = items.utc(st.last_run_at) if st.last_run_at else None
     changed: set[str] | None = None
@@ -88,16 +96,20 @@ async def show_updates(s: Session) -> int:
         except ProviderUnavailable:
             return 0
     made = 0
-    for item, _ in followed(s, "show"):
+    news = {i.id for i, _ in followed(s, "show")} if enabled(s, "announcements") else set()
+    for item in in_library(s, "show"):
         tv = s.exec(select(ExternalId).where(ExternalId.item_id == item.id, ExternalId.source == "tvmaze")).first()
         if changed is not None and tv and tv.ext_id not in changed and not items.is_stale(item):
             continue
         before = snapshot(s, item)
+        if tv:  # the feed says it changed: a cached episode list (up to 6 h old) would hide that until it's stale
+            tvmaze.api.forget(f"/shows/{tv.ext_id}/episodes")
         try:
             item = await items.refresh(s, item)
         except ProviderUnavailable:
             continue
-        made += diff_show(s, item, before, snapshot(s, item))
+        if item.id in news:
+            made += diff_show(s, item, before, snapshot(s, item))
         s.commit()  # one writer at a time in SQLite: release before the next provider call caches
     shows.rederive_all(s)
     st.last_run_at = now()

@@ -41,7 +41,8 @@ def _runner(name: str, fn) -> Callable[[], Awaitable[None]]:
             if name == "book_follows":
                 announce.state(s, "books", "job").last_run_at = announce.now()
                 s.commit()
-            await notify.deliver(s)
+            if enabled(s, "announcements"):
+                await notify.deliver(s)
     return run
 
 
@@ -49,10 +50,10 @@ def tick() -> None:
     with Session(db.engine) as s:
         if enabled(s, "media.shows"):
             jobs.enqueue("derive:shows", _derive)  # time passing airs episodes
-        if not enabled(s, "announcements"):
-            return
+        news = enabled(s, "announcements")
         for name, provider, every, flag, fn in JOBS:
-            if (not flag or enabled(s, flag)) and due(s, provider, name, every):
+            # show_updates also fetches new episodes and show status, so it runs with announcements off
+            if (news or name == "show_updates") and (not flag or enabled(s, flag)) and due(s, provider, name, every):
                 jobs.enqueue(f"announce:{name}", _runner(name, fn))
 
 
